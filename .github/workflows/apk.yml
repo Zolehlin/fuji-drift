@@ -14,6 +14,53 @@ jobs:
           distribution: temurin
           java-version: 21
       - run: npm install
+              - name: Add driver view
+        run: |
+          node <<'EOF'
+          const fs = require('fs')
+          const file = 'src/chase.ts'
+          let code = fs.readFileSync(file, 'utf8')
+          const insert = (before, text) => {
+            if (!code.includes(before)) throw new Error('Not found: ' + before)
+            code = code.replace(before, () => text + before)
+          }
+          insert('  const behind = pose.rig?.behind', `
+            camera.userData.near ??= camera.near
+            const cockpit = !!(window as any).__cockpit && !!pose.rig
+            const near = cockpit ? 0.05 / meters : camera.userData.near
+            if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix() }
+            if (cockpit) {
+              const ahead = pose.direction.clone()
+              const top = (pose.normal ?? up).clone()
+              const side = ahead.clone().cross(top).normalize()
+              const eye = pose.center.clone()
+                .addScaledVector(side, 0.36 / meters)
+                .addScaledVector(top, 1.17 / meters)
+                .addScaledVector(ahead, -0.1 / meters)
+              camera.fov = 75
+              camera.updateProjectionMatrix()
+              camera.position.copy(eye)
+              camera.lookAt(eye.clone().addScaledVector(ahead, 20 / meters).addScaledVector(top, -1 / meters))
+              return
+            }
+          `)
+          insert('    head.rotation.set(', '    head.visible = !(window as any).__cockpit\n')
+          code += `
+          if (typeof document !== 'undefined') {
+            const button = document.createElement('button')
+            button.textContent = 'VIEW: CHASE'
+            button.style.cssText = 'position:fixed;top:8px;right:12%;z-index:99999;padding:8px 14px;border:0;border-radius:20px;background:#000a;color:#fff'
+            button.onclick = () => {
+              const w = window as any
+              w.__cockpit = !w.__cockpit
+              button.textContent = w.__cockpit ? 'VIEW: DRIVER' : 'VIEW: CHASE'
+              button.blur()
+            }
+            document.body.appendChild(button)
+          }
+          `
+          fs.writeFileSync(file, code)
+          EOF
       - run: npx vite build
       - name: Reduce lag
         run: |
