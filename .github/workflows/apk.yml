@@ -15,6 +15,72 @@ jobs:
           java-version: 21
       - run: npm install
       - run: npx vite build
+      - name: Reduce lag
+        run: |
+          sed -i 's|<head>|<head><script>Object.defineProperty(window,"devicePixelRatio",{get:()=>1})</script>|' dist/client/index.html
+      - name: Add FPS button
+        run: |
+          cat > dist/client/fps.js <<'EOF'
+          (() => {
+            let max = 60, next = 0, frame = -1, ok = true;
+            try { max = Number(localStorage.getItem('fps')) || 60; } catch {}
+            const raf = window.requestAnimationFrame.bind(window);
+            window.requestAnimationFrame = cb => raf(function tick(t) {
+              if (t !== frame) {
+                frame = t;
+                const gap = 1000 / max;
+                ok = t >= next - 2;
+                if (ok) next = Math.max(next, t - gap) + gap;
+              }
+              if (ok) cb(t); else raf(tick);
+            });
+            addEventListener('DOMContentLoaded', () => {
+              const b = document.createElement('button');
+              b.textContent = 'FPS: ' + max;
+              b.style.cssText = 'position:fixed;top:8px;left:25%;z-index:99999;padding:8px 14px;border:0;border-radius:20px;background:#000a;color:#fff';
+              b.onclick = () => {
+                max = max === 60 ? 90 : max === 90 ? 120 : 60;
+                b.textContent = 'FPS: ' + max;
+                b.blur();
+                try { localStorage.setItem('fps', max); } catch {}
+              };
+              document.body.appendChild(b);
+            });
+          })();
+          EOF
+          sed -i 's|<head>|<head><script src="./fps.js"></script>|' dist/client/index.html
+      - name: Add tilt steering
+        run: |
+          cat > dist/client/tilt.js <<'EOF'
+          (() => {
+            let on = false, held = null;
+            const send = (type, key) => document.body.dispatchEvent(
+              new KeyboardEvent(type, { key, code: key, bubbles: true }));
+            const steer = key => {
+              if (key === held) return;
+              if (held) send('keyup', held);
+              if (key) send('keydown', key);
+              held = key;
+            };
+            const b = document.createElement('button');
+            b.textContent = 'TILT: OFF';
+            b.style.cssText = 'position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:99999;padding:8px 14px;border:0;border-radius:20px;background:#000a;color:#fff';
+            b.onclick = () => {
+              on = !on;
+              b.textContent = on ? 'TILT: ON' : 'TILT: OFF';
+              b.blur();
+              if (!on) steer(null);
+            };
+            document.body.appendChild(b);
+            addEventListener('devicemotion', e => {
+              if (!on || !e.accelerationIncludingGravity) return;
+              const angle = screen.orientation ? screen.orientation.angle : 90;
+              const v = e.accelerationIncludingGravity.y * (angle === 90 ? 1 : -1);
+              steer(v > 1.5 ? 'ArrowRight' : v < -1.5 ? 'ArrowLeft' : null);
+            });
+          })();
+          EOF
+          echo '<script src="./tilt.js"></script>' >> dist/client/index.html
       - run: npm install @capacitor/core@8 @capacitor/android@8 @capacitor/cli@8
       - run: npx cap init "Fuji Drift" com.zolehlin.fujidrift --web-dir=dist/client
       - run: npx cap add android
