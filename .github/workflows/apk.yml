@@ -14,9 +14,16 @@ jobs:
           distribution: temurin
           java-version: 21
       - run: npm install
-      - run: npx vite build
+      - run: npx vite build --outDir "$PWD/out" --emptyOutDir
+      - name: Collect web files
+        run: |
+          find out -maxdepth 3
+          INDEX=$(find out -name index.html | head -n 1)
+          test -n "$INDEX"
+          mkdir -p www
+          cp -r "$(dirname "$INDEX")"/. www/
       - run: npm install @capacitor/core@8 @capacitor/android@8 @capacitor/cli@8
-      - run: npx cap init "Fuji Drift" com.zolehlin.fujidrift --web-dir=dist
+      - run: npx cap init "Fuji Drift" com.zolehlin.fujidrift --web-dir=www
       - run: npx cap add android
       - run: sed -i 's/<activity/<activity android:screenOrientation="sensorLandscape"/' android/app/src/main/AndroidManifest.xml
       - run: ./gradlew assembleDebug
